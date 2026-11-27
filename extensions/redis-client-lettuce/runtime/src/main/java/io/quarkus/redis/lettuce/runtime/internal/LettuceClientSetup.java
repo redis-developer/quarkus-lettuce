@@ -68,6 +68,8 @@ public final class LettuceClientSetup {
     /** Why {@code reconnect-attempts} and {@code tcp.reconnect-attempts} are not applied. */
     private static final String RECONNECT_ATTEMPTS_REASON = " (Lettuce reconnects a lost connection until it succeeds;"
             + " a connection that cannot be opened fails the commands waiting for it, and the next command tries again)";
+    /** Why {@code max-multi-length}, {@code max-line-length} and {@code max-string-length} are not applied. */
+    private static final String REPLY_SIZE_REASON = " (Lettuce does not limit the size of replies)";
 
     private LettuceClientSetup() {
     }
@@ -341,6 +343,16 @@ public final class LettuceClientSetup {
         }
         if (LettuceClientSettings.isSet(getPropertyName(name, "max-nested-arrays"))) {
             ignored.add(getPropertyName(name, "max-nested-arrays") + " (Lettuce does not limit the nesting of replies)");
+        }
+        // the parsing limits of the Vert.x client: Lettuce's decoder has no limit on the size of a reply
+        if (config.maxMultiLength().isPresent()) {
+            ignored.add(getPropertyName(name, "max-multi-length") + REPLY_SIZE_REASON);
+        }
+        if (config.maxLineLength().isPresent()) {
+            ignored.add(getPropertyName(name, "max-line-length") + REPLY_SIZE_REASON);
+        }
+        if (config.maxStringLength().isPresent()) {
+            ignored.add(getPropertyName(name, "max-string-length") + REPLY_SIZE_REASON);
         }
         if (LettuceClientSettings.isSet(getPropertyName(name, "reconnect-attempts"))) {
             ignored.add(getPropertyName(name, "reconnect-attempts") + RECONNECT_ATTEMPTS_REASON);

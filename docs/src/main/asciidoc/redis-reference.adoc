@@ -1187,6 +1187,9 @@ The Vert.x client returns mutable collections for non-empty replies.
 |`max-nested-arrays`
 |Not applied: Lettuce does not limit the nesting of replies.
 
+|`max-multi-length`, `max-line-length`, `max-string-length`
+|Not applied: Lettuce does not limit the size of replies.
+
 |`pool-recycle-timeout`, `pool-cleaner-interval`
 |How long a pooled connection may stay idle before it is closed, and how often the idle connections are checked (see <<connection-pooling-and-blocking-commands>>).
 

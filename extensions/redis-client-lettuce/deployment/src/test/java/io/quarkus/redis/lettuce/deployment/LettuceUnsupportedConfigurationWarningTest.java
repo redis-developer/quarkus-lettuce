@@ -54,6 +54,9 @@ public class LettuceUnsupportedConfigurationWarningTest {
             // no Lettuce equivalent, reported with the reason
             .overrideConfigKey("quarkus.redis.reconnect-attempts", "3")
             .overrideConfigKey("quarkus.redis.max-nested-arrays", "64")
+            .overrideConfigKey("quarkus.redis.max-multi-length", "1024")
+            .overrideConfigKey("quarkus.redis.max-line-length", "4096")
+            .overrideConfigKey("quarkus.redis.max-string-length", "1048576")
             .overrideConfigKey("quarkus.redis.tcp.idle-timeout", "30s")
             // applied only together with configure-client-name, as with the Vert.x client
             .overrideConfigKey("quarkus.redis.client-name", "my-app")
@@ -68,6 +71,9 @@ public class LettuceUnsupportedConfigurationWarningTest {
                     .contains("quarkus.redis.topology-cache-ttl")
                     .contains("quarkus.redis.reconnect-attempts (Lettuce reconnects a lost connection until it succeeds")
                     .contains("quarkus.redis.max-nested-arrays (Lettuce does not limit the nesting of replies)")
+                    .contains("quarkus.redis.max-multi-length (Lettuce does not limit the size of replies)")
+                    .contains("quarkus.redis.max-line-length (Lettuce does not limit the size of replies)")
+                    .contains("quarkus.redis.max-string-length (Lettuce does not limit the size of replies)")
                     .contains("quarkus.redis.tcp.idle-timeout (Lettuce does not close idle connections)")
                     .contains("quarkus.redis.client-name (applied only with quarkus.redis.configure-client-name=true")
                     // honoured by the connection pool, so not reported
