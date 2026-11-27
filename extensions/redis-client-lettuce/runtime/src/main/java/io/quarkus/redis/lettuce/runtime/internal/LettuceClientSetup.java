@@ -4,6 +4,7 @@ import static io.quarkus.redis.runtime.client.config.RedisConfig.HOSTS;
 import static io.quarkus.redis.runtime.client.config.RedisConfig.HOSTS_PROVIDER_NAME;
 import static io.quarkus.redis.runtime.client.config.RedisConfig.getPropertyName;
 
+import java.lang.annotation.Annotation;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -13,27 +14,37 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import jakarta.enterprise.inject.Default;
+
 import org.jboss.logging.Logger;
 
+import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.api.StatefulConnection;
+import io.lettuce.core.cluster.ClusterClientOptions;
 import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.codec.StringCodec;
 import io.lettuce.core.resource.ClientResources;
 import io.quarkus.arc.Arc;
+import io.quarkus.arc.ArcContainer;
 import io.quarkus.arc.InstanceHandle;
+import io.quarkus.redis.client.RedisClientName;
+import io.quarkus.redis.client.RedisOptionsCustomizer;
+import io.quarkus.redis.lettuce.LettuceClientCustomizer;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceConnectionFactory.MasterReplicaMode;
 import io.quarkus.redis.runtime.client.ObservableRedisMetrics;
 import io.quarkus.redis.runtime.client.VertxRedisClientFactory;
 import io.quarkus.redis.runtime.client.config.NetConfig;
 import io.quarkus.redis.runtime.client.config.RedisClientConfig;
+import io.quarkus.redis.runtime.client.config.RedisConfig;
 import io.quarkus.runtime.configuration.ConfigurationException;
 import io.quarkus.tls.TlsConfigurationRegistry;
 import io.vertx.core.Vertx;
 import io.vertx.core.internal.VertxInternal;
 import io.vertx.core.spi.metrics.PoolMetrics;
 import io.vertx.core.spi.metrics.VertxMetrics;
+import io.vertx.redis.client.Redis;
 import io.vertx.redis.client.RedisClientType;
 import io.vertx.redis.client.RedisRole;
 import io.vertx.redis.client.RedisTopology;
@@ -124,10 +135,25 @@ public final class LettuceClientSetup {
         LettuceClientSettings settings = LettuceClientSettings.create(name, config, hosts, vertx, tlsRegistry);
         ClientResources resources = sharedResources.clientResources(name, settings.reconnectDelay(),
                 settings.nettyCustomizer());
+        warnAboutVertxCustomizers(name);
+        // the customizers run on what the configuration produced, before anything is derived from it (the master
+        // URI of a Sentinel client is built from the customized URIs of the sentinels)
+        List<LettuceClientCustomizer> customizers = customizers();
+        for (RedisURI redisUri : settings.redisUris()) {
+            for (LettuceClientCustomizer customizer : customizers) {
+                customizer.customize(name, redisUri);
+            }
+        }
         return switch (config.clientType()) {
-            case CLUSTER -> new LettuceConnectionFactory(name, resources, settings.redisUris(), settings.clientOptions(),
-                    LettuceClientSettings.topologyRefreshOptions(LettuceClientSettings.topologyCacheTtl(config)),
-                    LettuceClientSettings.readFrom(config.replicas()), config.timeout(), config.subscribeTimeout());
+            case CLUSTER -> {
+                ClusterClientOptions.Builder builder = ClusterClientOptions.builder(settings.clientOptions())
+                        .topologyRefreshOptions(LettuceClientSettings.topologyRefreshOptions(
+                                LettuceClientSettings.topologyCacheTtl(config)));
+                ClusterClientOptions options = (ClusterClientOptions) customize(name, builder, customizers);
+                yield new LettuceConnectionFactory(name, resources, settings.redisUris(), options,
+                        options.getTopologyRefreshOptions(), LettuceClientSettings.readFrom(config.replicas()),
+                        config.timeout(), config.subscribeTimeout());
+            }
             case SENTINEL -> {
                 if (config.role().orElse(RedisRole.MASTER) == RedisRole.SENTINEL) {
                     throw new ConfigurationException(String.format(
@@ -138,19 +164,81 @@ public final class LettuceClientSetup {
                 }
                 RedisURI master = settings.sentinelUri(config.masterName().orElse(DEFAULT_MASTER_NAME));
                 yield new LettuceConnectionFactory(name, resources, MasterReplicaMode.SENTINEL, List.of(master),
-                        settings.clientOptions(), LettuceClientSettings.readFrom(config.role(), config.replicas()),
+                        customize(name, settings.clientOptions().mutate(), customizers),
+                        LettuceClientSettings.readFrom(config.role(), config.replicas()),
                         config.timeout(), config.subscribeTimeout());
             }
             case REPLICATION -> {
                 MasterReplicaMode mode = config.topology().orElse(RedisTopology.DISCOVER) == RedisTopology.STATIC
                         ? MasterReplicaMode.STATIC
                         : MasterReplicaMode.DISCOVER;
-                yield new LettuceConnectionFactory(name, resources, mode, settings.redisUris(), settings.clientOptions(),
+                yield new LettuceConnectionFactory(name, resources, mode, settings.redisUris(),
+                        customize(name, settings.clientOptions().mutate(), customizers),
                         LettuceClientSettings.readFrom(config.replicas()), config.timeout(), config.subscribeTimeout());
             }
-            case STANDALONE -> new LettuceConnectionFactory(name, resources, settings.redisUri(), settings.clientOptions(),
-                    config.timeout(), config.subscribeTimeout());
+            case STANDALONE -> new LettuceConnectionFactory(name, resources, settings.redisUri(),
+                    customize(name, settings.clientOptions().mutate(), customizers), config.timeout(),
+                    config.subscribeTimeout());
         };
+    }
+
+    /**
+     * The {@link LettuceClientCustomizer} beans, the one with the highest priority first; none when the CDI container
+     * is not running.
+     */
+    private static List<LettuceClientCustomizer> customizers() {
+        ArcContainer container = Arc.container();
+        if (container == null) {
+            return List.of();
+        }
+        List<LettuceClientCustomizer> customizers = new ArrayList<>();
+        for (InstanceHandle<LettuceClientCustomizer> handle : container.listAll(LettuceClientCustomizer.class)) {
+            customizers.add(handle.get());
+        }
+        return customizers;
+    }
+
+    private static ClientOptions customize(String name, ClientOptions.Builder options,
+            List<LettuceClientCustomizer> customizers) {
+        for (LettuceClientCustomizer customizer : customizers) {
+            customizer.customize(name, options);
+        }
+        return options.build();
+    }
+
+    /**
+     * Tells the user that the {@link RedisOptionsCustomizer} beans of the application are not applied to a client
+     * that has no Vert.x client: they customize the Vert.x {@code RedisOptions}, which the Lettuce backend does not
+     * use, so the client would otherwise silently connect with settings the application did not ask for. A client
+     * that also has a Vert.x client (one of its types is injected, or an extension such as the Redis cache uses it)
+     * is not reported: the customizers are applied to that one.
+     */
+    private static void warnAboutVertxCustomizers(String name) {
+        ArcContainer container = Arc.container();
+        if (container == null) {
+            return;
+        }
+        List<InstanceHandle<RedisOptionsCustomizer>> vertxCustomizers = container.listAll(RedisOptionsCustomizer.class);
+        if (vertxCustomizers.isEmpty() || hasVertxClient(container, name)) {
+            return;
+        }
+        List<String> beans = new ArrayList<>(vertxCustomizers.size());
+        for (InstanceHandle<RedisOptionsCustomizer> handle : vertxCustomizers) {
+            beans.add(handle.getBean().getBeanClass().getName());
+        }
+        LOGGER.warnf("Lettuce Redis client '%s': the %s bean(s) %s are not applied by the Lettuce backend, which does not "
+                + "use the Vert.x RedisOptions. Implement %s to customize the Lettuce client.", name,
+                RedisOptionsCustomizer.class.getSimpleName(), String.join(", ", beans),
+                LettuceClientCustomizer.class.getName());
+    }
+
+    /**
+     * Whether the Vert.x Redis client is also created for a client: its beans are only registered then.
+     */
+    private static boolean hasVertxClient(ArcContainer container, String name) {
+        Annotation qualifier = RedisConfig.DEFAULT_CLIENT_NAME.equalsIgnoreCase(name) ? Default.Literal.INSTANCE
+                : RedisClientName.Literal.of(name);
+        return !container.listAll(Redis.class, qualifier).isEmpty();
     }
 
     /**
