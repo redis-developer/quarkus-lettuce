@@ -411,6 +411,15 @@ public class LettuceBackendResource {
         return "unknown";
     }
 
+    /**
+     * The name of the connection of the {@code provided} client, set by {@link LettuceProvidedClientCustomizer}.
+     */
+    @GET
+    @Path("/provided/client-name")
+    public String providedClientName() {
+        return provided.execute("CLIENT", "GETNAME").toString();
+    }
+
     private static String role(RedisDataSource ds) {
         String info = ds.execute("INFO", "replication").toString();
         for (String line : info.split("\r?\n")) {

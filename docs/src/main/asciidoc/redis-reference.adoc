@@ -1096,6 +1096,47 @@ public static class MyExampleCustomizer implements RedisOptionsCustomizer {
 }
 ----
 
+[[lettuce-client-customizer]]
+=== Customize the Lettuce client
+
+`RedisOptionsCustomizer` beans customize the Vert.x `RedisOptions`, which the <<lettuce-backend,Lettuce backend>> does not use.
+They are not applied to the Lettuce clients, and the application logs a warning at startup for every client that only has Lettuce data sources.
+
+To customize a Lettuce client, expose a bean implementing the `io.quarkus.redis.lettuce.LettuceClientCustomizer` interface and override the method(s) you need:
+
+[source,java]
+----
+@ApplicationScoped
+public class MyLettuceCustomizer implements LettuceClientCustomizer {
+
+    @Override
+    public void customize(String clientName, RedisURI uri) {
+        // called for every URI the client connects to
+        uri.setCredentialsProvider(CredentialsProvider.from(() -> RedisCredentials.just("user", currentToken())));
+    }
+
+    @Override
+    public void customize(String clientName, ClientOptions.Builder options) {
+        // called once per client
+        options.pingBeforeActivateConnection(false);
+        if (options instanceof ClusterClientOptions.Builder cluster) {
+            cluster.maxRedirects(10);
+        }
+    }
+}
+----
+
+Every customizer is called for every Redis client, when the client is created and after the `quarkus.redis.*` configuration has been applied: it sees what the configuration produced and can change it.
+The customizers are called in the order of their `@Priority`, the highest first.
+
+* The `RedisURI` method is called for every host of the client: the seed nodes of a cluster, the nodes of a replication client and the sentinels of a Sentinel client.
+A cluster client connects to the nodes it discovers with the settings of the first seed node, and a Sentinel client connects to the master and the replicas with the settings of the first sentinel, so keep the settings the same for all the URIs of a client.
+* To supply credentials that change over time, set an `io.lettuce.core.CredentialsProvider` on the URI.
+It is asked for the credentials whenever a connection is opened.
+Do not use `RedisCredentialsProvider`: it needs Project Reactor, which the extension leaves out.
+* The `ClientOptions.Builder` of a cluster client is a `ClusterClientOptions.Builder`, which also holds the topology refresh options.
+* The timeout options cannot be customized: the client always applies `quarkus.redis.timeout` to the commands, except to the blocking ones.
+
 === Use the Redis Dev Services
 
 See xref:redis-dev-services.adoc[Redis Dev Service].

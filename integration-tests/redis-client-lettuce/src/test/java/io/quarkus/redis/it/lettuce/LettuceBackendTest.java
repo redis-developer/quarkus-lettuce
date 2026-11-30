@@ -184,6 +184,12 @@ class LettuceBackendTest {
     }
 
     @Test
+    public void providedClientIsNamedByTheClientCustomizer() {
+        RestAssured.given().when().get("/lettuce/provided/client-name").then()
+                .statusCode(200).body(CoreMatchers.is("named-by-customizer"));
+    }
+
+    @Test
     public void sentinelPing() {
         RestAssured.given().when().get("/lettuce/sentinel/ping").then()
                 .statusCode(200).body(CoreMatchers.is("PONG"));

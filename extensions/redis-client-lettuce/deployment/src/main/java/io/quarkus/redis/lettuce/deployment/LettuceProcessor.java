@@ -30,6 +30,7 @@ import io.lettuce.core.resource.ClientResources;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.deployment.BeanDiscoveryFinishedBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
+import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
 import io.quarkus.arc.processor.InjectionPointInfo;
 import io.quarkus.arc.runtime.BeanContainer;
 import io.quarkus.core.Phase;
@@ -47,6 +48,7 @@ import io.quarkus.redis.datasource.ReactiveRedisDataSource;
 import io.quarkus.redis.datasource.RedisDataSource;
 import io.quarkus.redis.deployment.client.RedisDataSourceProviderBuildItem;
 import io.quarkus.redis.deployment.client.RequestedRedisClientBuildItem;
+import io.quarkus.redis.lettuce.LettuceClientCustomizer;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceClientResources;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceClientSetup;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceConnectionFactory;
@@ -192,6 +194,14 @@ public class LettuceProcessor {
         runtimeInit.produce(new RuntimeInitializedClassBuildItem("io.lettuce.core.resource.EpollProvider"));
         runtimeInit.produce(new RuntimeInitializedClassBuildItem("io.lettuce.core.resource.KqueueProvider"));
         runtimeInit.produce(new RuntimeInitializedClassBuildItem("io.lettuce.core.resource.IOUringProvider"));
+    }
+
+    /**
+     * The customizers are looked up when a client is created, not injected: keep them.
+     */
+    @BuildStep
+    UnremovableBeanBuildItem makeClientCustomizersUnremovable() {
+        return UnremovableBeanBuildItem.beanTypes(LettuceClientCustomizer.class);
     }
 
     @BuildStep
