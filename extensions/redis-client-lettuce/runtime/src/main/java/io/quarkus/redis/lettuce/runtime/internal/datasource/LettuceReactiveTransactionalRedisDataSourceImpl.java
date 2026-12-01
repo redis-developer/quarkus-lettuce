@@ -237,7 +237,7 @@ public class LettuceReactiveTransactionalRedisDataSourceImpl implements Reactive
 
     @Override
     public <K> ReactiveTransactionalGraphCommands<K> graph(Class<K> redisKeyType) {
-        throw new UnsupportedOperationException("Lettuce does not support graph commands");
+        throw LettuceReactiveRedisDataSourceImpl.graphNotSupported();
     }
 
     @Override

@@ -780,7 +780,7 @@ public class LettuceReactiveRedisDataSourceImpl implements ReactiveRedisDataSour
 
     @Override
     public <K> ReactiveGraphCommands<K> graph(Class<K> redisKeyType) {
-        throw new UnsupportedOperationException("Lettuce does not support graph commands");
+        throw graphNotSupported();
     }
 
     @Override
@@ -839,4 +839,11 @@ public class LettuceReactiveRedisDataSourceImpl implements ReactiveRedisDataSour
         }
     }
 
+    /**
+     * The failure of the {@code graph} group, the only one the Lettuce backend does not implement.
+     */
+    static UnsupportedOperationException graphNotSupported() {
+        return new UnsupportedOperationException("Lettuce does not support graph commands. "
+                + "Remove the quarkus-redis-client-lettuce extension to use the Vert.x backend.");
+    }
 }
