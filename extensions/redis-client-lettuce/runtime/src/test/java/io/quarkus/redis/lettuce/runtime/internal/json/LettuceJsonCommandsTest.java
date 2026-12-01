@@ -569,4 +569,53 @@ class LettuceJsonCommandsTest extends CommandsTestBase {
         assertImmutable(blockingJson.jsonType(key, "$.a"));
     }
 
+    /**
+     * The commands called without a path must be sent without one, as the Vert.x backend sends them. Lettuce
+     * sends the root path for its own overloads without a path, and the server then answers differently: an
+     * error for a missing key where it answers {@code nil} without a path.
+     */
+    @Test
+    void commandsWithoutAPathOnAMissingKey() {
+        String missing = "missing";
+        assertThat(blockingJson.jsonArrLen(missing, null)).containsExactly((Integer) null);
+        assertThat(blockingJson.jsonArrLen(missing)).isEmpty();
+        assertThat(blockingJson.jsonObjLen(missing, null)).containsExactly((Integer) null);
+        assertThat(blockingJson.jsonObjLen(missing)).isEmpty();
+        assertThat(blockingJson.jsonObjKeys(missing, null)).containsExactly(Collections.emptyList());
+        assertThat(blockingJson.jsonObjKeys(missing)).isEmpty();
+        assertThat(blockingJson.jsonStrLen(missing, null)).containsExactly((Integer) null);
+        assertThat(blockingJson.jsonType(missing, null)).containsExactly((String) null);
+        assertThat(blockingJson.jsonDel(missing)).isZero();
+        assertThatThrownBy(() -> blockingJson.jsonArrPop(missing, String.class))
+                .hasMessageContaining("key that doesn't exist");
+        assertThatThrownBy(() -> blockingJson.jsonStrAppend(missing, null, "foo"))
+                .hasMessageContaining("key that doesn't exist");
+        assertThatThrownBy(() -> blockingJson.jsonClear(missing))
+                .hasMessageContaining("key that doesn't exist");
+    }
+
+    /**
+     * Without a path, a value of another type at the root is an error. With the root path it would be a
+     * {@code null} item in the reply, so these fail if a path is sent.
+     */
+    @Test
+    void commandsWithoutAPathOnAValueOfAnotherType() {
+        blockingJson.jsonSet("array", "$", new JsonArray().add(1).add(2));
+        blockingJson.jsonSet("string", "$", "foo");
+
+        assertThatThrownBy(() -> blockingJson.jsonObjLen("array", null)).hasMessageContaining("expected object");
+        assertThatThrownBy(() -> blockingJson.jsonObjKeys("array", null)).hasMessageContaining("not an object");
+        assertThatThrownBy(() -> blockingJson.jsonStrLen("array", null)).hasMessageContaining("expected string");
+        assertThatThrownBy(() -> blockingJson.jsonStrAppend("array", null, "bar")).hasMessageContaining("not a string");
+        assertThatThrownBy(() -> blockingJson.jsonArrLen("string", null)).hasMessageContaining("not an array");
+        assertThatThrownBy(() -> blockingJson.jsonArrPop("string", String.class)).hasMessageContaining("not an array");
+
+        assertThat(blockingJson.jsonType("array", null)).containsExactly("array");
+        assertThat(blockingJson.jsonArrLen("array", null)).containsExactly(2);
+        assertThat(blockingJson.jsonArrPop("array", Integer.class)).isEqualTo(2);
+        assertThat(blockingJson.jsonStrAppend("string", null, "bar")).containsExactly(6);
+        assertThat(blockingJson.jsonStrLen("string", null)).containsExactly(6);
+        assertThat(blockingJson.jsonClear("array")).isEqualTo(1);
+        assertThat(blockingJson.jsonDel("array")).isEqualTo(1);
+    }
 }

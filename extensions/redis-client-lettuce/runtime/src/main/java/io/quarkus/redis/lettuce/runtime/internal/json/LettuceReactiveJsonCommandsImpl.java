@@ -10,9 +10,18 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import io.lettuce.core.codec.ByteArrayCodec;
 import io.lettuce.core.json.JsonPath;
 import io.lettuce.core.json.JsonType;
 import io.lettuce.core.json.arguments.JsonRangeArgs;
+import io.lettuce.core.output.ArrayOutput;
+import io.lettuce.core.output.CommandOutput;
+import io.lettuce.core.output.IntegerOutput;
+import io.lettuce.core.output.JsonTypeListOutput;
+import io.lettuce.core.output.StringListOutput;
+import io.lettuce.core.output.ValueListOutput;
+import io.lettuce.core.protocol.CommandArgs;
+import io.lettuce.core.protocol.CommandType;
 import io.quarkus.redis.datasource.ReactiveRedisDataSource;
 import io.quarkus.redis.datasource.json.JsonSetArgs;
 import io.quarkus.redis.datasource.json.ReactiveJsonCommands;
@@ -223,7 +232,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<List<Long>, List<Integer>> _jsonArrLen(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonArrlen(marshaller.encode(key)), AbstractLettuceCommands::toInteger);
+            return command(async -> async.dispatch(CommandType.JSON_ARRLEN, integers(), keyOnly(key)),
+                    AbstractLettuceCommands::toInteger);
         }
         return command(async -> async.jsonArrlen(marshaller.encode(key), JsonPath.of(path)),
                 AbstractLettuceCommands::toInteger);
@@ -238,7 +248,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
         nonNull(key, "key");
         nonNull(clazz, "clazz");
         if (path == null && index == -1) {
-            return command(async -> async.jsonArrpopRaw(marshaller.encode(key)),
+            return command(async -> async.dispatch(CommandType.JSON_ARRPOP,
+                    new StringListOutput<>(ByteArrayCodec.INSTANCE), keyOnly(key)),
                     reply -> decodeJsonValues(reply, clazz));
         }
         JsonPath jsonPath = path == null ? JsonPath.ROOT_PATH : JsonPath.of(path);
@@ -267,7 +278,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<Long, Integer> _jsonClear(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonClear(marshaller.encode(key)), AbstractLettuceCommands::toInteger);
+            return command(async -> async.dispatch(CommandType.JSON_CLEAR,
+                    new IntegerOutput<>(ByteArrayCodec.INSTANCE), keyOnly(key)), AbstractLettuceCommands::toInteger);
         }
         return command(async -> async.jsonClear(marshaller.encode(key), JsonPath.of(path)),
                 AbstractLettuceCommands::toInteger);
@@ -281,7 +293,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<Long, Integer> _jsonDel(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonDel(marshaller.encode(key)), AbstractLettuceCommands::toInteger);
+            return command(async -> async.dispatch(CommandType.JSON_DEL,
+                    new IntegerOutput<>(ByteArrayCodec.INSTANCE), keyOnly(key)), AbstractLettuceCommands::toInteger);
         }
         return command(async -> async.jsonDel(marshaller.encode(key), JsonPath.of(path)),
                 AbstractLettuceCommands::toInteger);
@@ -321,7 +334,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<List<byte[]>, List<List<String>>> _jsonObjKeys(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonObjkeys(marshaller.encode(key)),
+            return command(async -> async.dispatch(CommandType.JSON_OBJKEYS,
+                    new ValueListOutput<>(ByteArrayCodec.INSTANCE), keyOnly(key)),
                     LettuceReactiveJsonCommandsImpl::decodeObjKeys);
         }
         return command(async -> async.jsonObjkeys(marshaller.encode(key), JsonPath.of(path)),
@@ -336,7 +350,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<List<Long>, List<Integer>> _jsonObjLen(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonObjlen(marshaller.encode(key)), AbstractLettuceCommands::toInteger);
+            return command(async -> async.dispatch(CommandType.JSON_OBJLEN, integers(), keyOnly(key)),
+                    AbstractLettuceCommands::toInteger);
         }
         return command(async -> async.jsonObjlen(marshaller.encode(key), JsonPath.of(path)),
                 AbstractLettuceCommands::toInteger);
@@ -352,7 +367,7 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
         nonNull(value, "value");
         String encoded = Json.encode(value);
         if (path == null) {
-            return command(async -> async.jsonStrappend(marshaller.encode(key), encoded),
+            return command(async -> async.dispatch(CommandType.JSON_STRAPPEND, integers(), keyOnly(key).add(encoded)),
                     AbstractLettuceCommands::toInteger);
         }
         return command(async -> async.jsonStrappend(marshaller.encode(key), JsonPath.of(path), encoded),
@@ -367,7 +382,8 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<List<Long>, List<Integer>> _jsonStrLen(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonStrlen(marshaller.encode(key)), AbstractLettuceCommands::toInteger);
+            return command(async -> async.dispatch(CommandType.JSON_STRLEN, integers(), keyOnly(key)),
+                    AbstractLettuceCommands::toInteger);
         }
         return command(async -> async.jsonStrlen(marshaller.encode(key), JsonPath.of(path)),
                 AbstractLettuceCommands::toInteger);
@@ -393,11 +409,30 @@ public class LettuceReactiveJsonCommandsImpl<K> extends AbstractLettuceCommands<
     LettuceCommand<List<JsonType>, List<String>> _jsonType(K key, String path) {
         nonNull(key, "key");
         if (path == null) {
-            return command(async -> async.jsonType(marshaller.encode(key)),
+            return command(async -> async.dispatch(CommandType.JSON_TYPE,
+                    new JsonTypeListOutput<>(ByteArrayCodec.INSTANCE), keyOnly(key)),
                     it -> decodeList(it, LettuceReactiveJsonCommandsImpl::decodeJsonType));
         }
         return command(async -> async.jsonType(marshaller.encode(key), JsonPath.of(path)),
                 it -> decodeList(it, LettuceReactiveJsonCommandsImpl::decodeJsonType));
+    }
+
+    /**
+     * The arguments of a command sent without a path. Lettuce always sends the root path ({@code $}) for the
+     * overloads of its API that take no path, which changes the reply: a missing key is an error and not
+     * {@code nil}, and the reply is the array of the matches and not the value. The commands without a path are
+     * dispatched with these arguments to send what the Vert.x backend sends.
+     */
+    private CommandArgs<byte[], byte[]> keyOnly(K key) {
+        return new CommandArgs<>(ByteArrayCodec.INSTANCE).addKey(marshaller.encode(key));
+    }
+
+    /**
+     * The output Lettuce uses for the JSON commands that reply with an integer, or with an array of integers.
+     */
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private static CommandOutput<byte[], byte[], List<Long>> integers() {
+        return (CommandOutput) new ArrayOutput<>(ByteArrayCodec.INSTANCE);
     }
 
     private static <T> String[] encodeJson(T[] values) {
