@@ -30,6 +30,7 @@ import io.lettuce.core.resource.ClientResources;
 import io.quarkus.arc.ActiveResult;
 import io.quarkus.arc.deployment.BeanDiscoveryFinishedBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
+import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
 import io.quarkus.arc.processor.InjectionPointInfo;
 import io.quarkus.arc.runtime.BeanContainer;
 import io.quarkus.core.Phase;
@@ -47,6 +48,7 @@ import io.quarkus.redis.datasource.ReactiveRedisDataSource;
 import io.quarkus.redis.datasource.RedisDataSource;
 import io.quarkus.redis.deployment.client.RedisDataSourceProviderBuildItem;
 import io.quarkus.redis.deployment.client.RequestedRedisClientBuildItem;
+import io.quarkus.redis.lettuce.LettuceClientCustomizer;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceClientResources;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceClientSetup;
 import io.quarkus.redis.lettuce.runtime.internal.LettuceConnectionFactory;
@@ -194,6 +196,14 @@ public class LettuceProcessor {
         runtimeInit.produce(new RuntimeInitializedClassBuildItem("io.lettuce.core.resource.IOUringProvider"));
     }
 
+    /**
+     * The customizers are looked up when a client is created, not injected: keep them.
+     */
+    @BuildStep
+    UnremovableBeanBuildItem makeClientCustomizersUnremovable() {
+        return UnremovableBeanBuildItem.beanTypes(LettuceClientCustomizer.class);
+    }
+
     @BuildStep
     public void detectLettuceUsage(BuildProducer<RequestedLettuceClientBuildItem> requestLettuce,
             BeanDiscoveryFinishedBuildItem beans) {
@@ -327,6 +337,8 @@ public class LettuceProcessor {
                     }
                     LettuceConnectionFactory factory = LettuceClientSetup.createFactory(name, clientConfig, resources,
                             vertx, tlsRegistry);
+                    LettuceClientSetup.observeCommands(name, clientConfig, factory,
+                            LettuceClientSetup.metrics());
                     ctx.onStop(factory::shutdown);
                     return Optional.of(factory);
                 });
@@ -394,7 +406,8 @@ public class LettuceProcessor {
                 .require(Vertx.class)
                 .optional()
                 .onStart((ctx, factoryOpt, config, vertx) -> factoryOpt.map(factory -> {
-                    LettuceConnectionPool pool = LettuceClientSetup.createPool(config.clients().get(name), factory, vertx);
+                    LettuceConnectionPool pool = LettuceClientSetup.createPool(name, config.clients().get(name),
+                            factory, vertx);
                     ctx.onStop(() -> LettuceClientSetup.closePool(pool));
                     return pool;
                 }));
