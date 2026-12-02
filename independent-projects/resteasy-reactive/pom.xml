@@ -61,8 +61,8 @@
         <vertx.version>5.2.3</vertx.version>
         <rest-assured.version>6.3.0</rest-assured.version>
         <commons-logging-jboss-logging.version>2.0.0.Final</commons-logging-jboss-logging.version>
-        <jackson-bom.version>3.1.7</jackson-bom.version>
-        <smallrye-stork.version>3.0.3</smallrye-stork.version>
+        <jackson-bom.version>3.1.9</jackson-bom.version>
+        <smallrye-stork.version>3.0.4</smallrye-stork.version>
         <smallrye-certificate-generator.version>1.1.3</smallrye-certificate-generator.version>
         <jakarta.validation-api.version>3.1.1</jakarta.validation-api.version>
         <yasson.version>3.0.6</yasson.version>
@@ -391,17 +391,8 @@
                         <artifactId>javax.activation-api</artifactId>
                     </exclusion>
                     <exclusion>
-                        <!-- https://github.com/quarkusio/quarkus/issues/1991 -->
-                        <groupId>com.sun.xml.bind</groupId>
-                        <artifactId>jaxb-osgi</artifactId>
-                    </exclusion>
-                    <exclusion>
                         <groupId>commons-logging</groupId>
                         <artifactId>commons-logging</artifactId>
-                    </exclusion>
-                    <exclusion>
-                        <groupId>jakarta.xml.bind</groupId>
-                        <artifactId>jakarta.xml.bind-api</artifactId>
                     </exclusion>
                 </exclusions>
             </dependency>
